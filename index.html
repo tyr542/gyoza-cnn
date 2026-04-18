@@ -1,0 +1,2924 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CNN 如何閱讀一張圖 — 煎餃</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700&family=Noto+Sans+TC:wght@300;400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+
+<style>
+/* ========== 1. CSS Variables ========== */
+:root {
+  --bg-paper: #f9f9f7;
+  --bg-paper-warm: #f4f1ec;
+  --text-ink: #2c2c2c;
+  --text-sub: #6b7280;
+  --text-faint: #9ca3af;
+  --accent: #8c7b75;
+  --accent-warm: #a0674b;
+  --accent-light: #b8a89e;
+  --accent-mist: #e0dcd8;
+  --red-soft: #c0392b;
+  --green: #5a7a5a;
+  --card-bg: #ffffff;
+  --r-heading: 'Noto Serif TC', 'Songti TC', serif;
+  --r-main: 'Noto Sans TC', -apple-system, 'Segoe UI', sans-serif;
+  --r-num: 'DM Serif Display', serif;
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.04);
+  --shadow-deep: 0 8px 32px rgba(0,0,0,0.08);
+}
+
+/* ========== 2. Reset + Base ========== */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--r-main);
+  font-size: 17px;
+  font-weight: 300;
+  line-height: 1.75;
+  color: var(--text-ink);
+  background: var(--bg-paper);
+  letter-spacing: 0.02em;
+  overflow-x: hidden;
+}
+img { max-width: 100%; display: block; }
+button { font-family: inherit; border: none; background: none; cursor: pointer; }
+
+/* ========== 3. Typography ========== */
+h1, h2, h3 { font-family: var(--r-heading); font-weight: 700; line-height: 1.3; }
+h1 { font-size: clamp(48px, 7vw, 96px); letter-spacing: -0.03em; }
+h2 { font-size: clamp(30px, 4.2vw, 52px); letter-spacing: -0.02em; margin-bottom: 0.6em; }
+h3 { font-size: clamp(18px, 2.2vw, 22px); color: var(--accent); margin-bottom: 0.5em; font-weight: 600; }
+
+.eyebrow {
+  display: inline-block;
+  font-family: var(--r-main);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.25em;
+  color: var(--accent-warm);
+  text-transform: uppercase;
+  margin-bottom: 1em;
+}
+.chapter-num {
+  font-family: var(--r-num);
+  font-size: 14px;
+  color: var(--accent-light);
+  letter-spacing: 0.2em;
+}
+
+.lead {
+  font-size: clamp(18px, 1.8vw, 22px);
+  line-height: 1.7;
+  color: var(--text-sub);
+  font-weight: 300;
+}
+.body-text {
+  font-size: 17px;
+  line-height: 1.85;
+  color: var(--text-ink);
+}
+.body-text p + p { margin-top: 1.2em; }
+
+.big-num {
+  font-family: var(--r-num);
+  font-size: 2.8em;
+  line-height: 1;
+  color: var(--accent-warm);
+  font-feature-settings: 'tnum';
+}
+
+.accent-text { color: var(--accent-warm); font-weight: 500; }
+.muted { color: var(--text-sub); }
+.divider-line {
+  width: 60px; height: 2px; background: var(--accent-light);
+  margin: 1.5em 0;
+}
+
+/* ========== 4. Layout ========== */
+.chapter {
+  min-height: auto;
+  padding: 84px 24px;
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.chapter-tall { min-height: auto; }
+.container {
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+  position: relative;
+  z-index: 2;
+}
+.container-narrow { max-width: 780px; }
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 64px;
+  align-items: center;
+}
+.split > *:first-child { grid-column: 1; }
+
+/* ========== 5. Glass Card ========== */
+.glass-card {
+  background: rgba(255,255,255,0.92);
+  border: 1px solid var(--accent-mist);
+  border-left: 3px solid var(--accent-warm);
+  border-radius: 12px;
+  padding: 32px;
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.glass-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-deep);
+}
+.glass-card-plain {
+  background: var(--card-bg);
+  border: 1px solid var(--accent-mist);
+  border-radius: 12px;
+  padding: 32px;
+  box-shadow: var(--shadow-card);
+}
+.info-label {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  background: rgba(160,103,75,0.12);
+  color: var(--accent-warm);
+}
+
+/* ========== 6. Chapter Question Card ========== */
+.chapter-question {
+  display: block;
+  max-width: 760px;
+  margin: 0 auto 52px;
+  padding: 28px 32px 24px;
+  background: var(--card-bg);
+  border: 1px solid var(--accent-mist);
+  border-left: 3px solid var(--accent-warm);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+  position: relative;
+}
+.chapter-question::before {
+  content: '"';
+  position: absolute;
+  top: -24px;
+  left: 18px;
+  font-family: var(--r-num);
+  font-size: 80px;
+  color: var(--accent-warm);
+  line-height: 1;
+  opacity: 0.35;
+}
+.chapter-question .q-label {
+  display: inline-block;
+  font-family: var(--r-main);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  color: var(--accent-warm);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.chapter-question .q-body {
+  font-family: var(--r-heading);
+  font-weight: 700;
+  font-size: clamp(19px, 2.1vw, 26px);
+  line-height: 1.5;
+  color: var(--text-ink);
+  letter-spacing: -0.01em;
+}
+.chapter-question .q-hint {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--text-sub);
+  font-style: italic;
+}
+
+/* ========== 7. Pixel Grid ========== */
+.pixel-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
+.pixel-stage > .glass-card, .pixel-stage > .glass-card-plain { align-self: stretch; }
+.pixel-grid {
+  display: grid;
+  grid-template-columns: repeat(28, 1fr);
+  gap: 1px;
+  width: 100%;
+  max-width: 420px;
+  margin-left: auto;
+  margin-right: auto;
+  aspect-ratio: 1;
+  background: var(--accent-mist);
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-mist);
+  box-shadow: var(--shadow-card);
+  position: relative;
+  user-select: none;
+}
+.pixel {
+  aspect-ratio: 1;
+  transition: transform 0.15s ease, outline 0.15s ease;
+  cursor: crosshair;
+  position: relative;
+  outline: 0 solid transparent;
+}
+.pixel:hover {
+  outline: 2px solid var(--accent-warm);
+  outline-offset: 1px;
+  transform: scale(1.6);
+  z-index: 5;
+}
+.pixel-highlight {
+  outline: 2px solid var(--accent-warm) !important;
+  z-index: 4;
+}
+.pixel-window {
+  position: absolute;
+  border: 2px solid var(--accent-warm);
+  background: rgba(160,103,75,0.08);
+  border-radius: 2px;
+  pointer-events: none;
+  transition: left 0.28s cubic-bezier(0.4,0,0.2,1), top 0.28s cubic-bezier(0.4,0,0.2,1);
+  box-shadow: 0 0 0 2px rgba(160,103,75,0.15), 0 4px 12px rgba(160,103,75,0.2);
+  z-index: 6;
+}
+
+.pixel-tooltip {
+  font-family: var(--r-num);
+  font-size: 14px;
+  color: var(--accent-warm);
+  background: var(--card-bg);
+  padding: 6px 12px;
+  border: 1px solid var(--accent-mist);
+  border-radius: 6px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.pixel-tooltip .val { font-weight: 600; }
+
+/* ========== 8. Kernel Display ========== */
+.kernel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 180px;
+  margin: 0 auto;
+}
+.kernel-cell {
+  aspect-ratio: 1;
+  background: var(--bg-paper-warm);
+  border: 1px solid var(--accent-mist);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--r-num);
+  font-size: 20px;
+  color: var(--text-ink);
+  transition: background 0.3s ease, border-color 0.2s ease;
+  position: relative;
+}
+.kernel-cell-pos { background: rgba(90,122,90,0.15); color: var(--green); }
+.kernel-cell-neg { background: rgba(192,57,43,0.1); color: var(--red-soft); }
+.kernel-cell-zero { background: var(--bg-paper); color: var(--text-faint); }
+.kernel-cell-editable {
+  cursor: text;
+}
+.kernel-cell-editable:hover {
+  border-color: var(--accent-warm);
+}
+.kernel-cell-editable input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  text-align: center;
+  font-family: var(--r-num);
+  font-size: 20px;
+  color: inherit;
+  outline: none;
+  padding: 0;
+  -moz-appearance: textfield;
+}
+.kernel-cell-editable input::-webkit-inner-spin-button,
+.kernel-cell-editable input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.kernel-switcher {
+  display: flex;
+  gap: 8px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ========== 9. Feature Map ========== */
+.feature-map {
+  display: grid;
+  gap: 1px;
+  max-width: 380px;
+  aspect-ratio: 1;
+  background: var(--accent-mist);
+  padding: 2px;
+  border-radius: 8px;
+  box-shadow: var(--shadow-card);
+}
+.feature-cell {
+  aspect-ratio: 1;
+  transition: background 0.2s ease, transform 0.3s ease;
+}
+.feature-cell-null { background: var(--bg-paper); }
+.feature-cell-new {
+  animation: cellPop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+@keyframes cellPop {
+  0% { transform: scale(0); }
+  60% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+/* ========== 10. Buttons / Controls ========== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px;
+  font-family: var(--r-main);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent-warm);
+  background: transparent;
+  border: 1px solid var(--accent-light);
+  border-radius: 8px;
+  transition: all 0.25s ease;
+  letter-spacing: 0.04em;
+}
+.btn:hover {
+  background: rgba(160,103,75,0.08);
+  border-color: var(--accent-warm);
+}
+.btn:active { transform: scale(0.97); }
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.btn-active {
+  background: var(--accent-warm);
+  color: #fff;
+  border-color: var(--accent-warm);
+}
+.btn-active:hover { background: #8b5a3f; }
+.btn-small { padding: 6px 12px; font-size: 13px; }
+.btn-primary {
+  background: var(--accent-warm);
+  color: #fff;
+  border-color: var(--accent-warm);
+  padding: 12px 26px;
+}
+.btn-primary:hover { background: #8b5a3f; border-color: #8b5a3f; }
+
+.ctrl-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.ctrl-group {
+  display: flex;
+  gap: 0;
+  border: 1px solid var(--accent-light);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ctrl-group .btn {
+  border: none;
+  border-radius: 0;
+  border-right: 1px solid var(--accent-mist);
+}
+.ctrl-group .btn:last-child { border-right: none; }
+
+/* ========== 11. Pro Slider ========== */
+.slider-wrap {
+  width: 100%;
+}
+.slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 10px;
+}
+.slider-head .s-label {
+  font-size: 13px;
+  color: var(--text-sub);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.slider-head .s-val {
+  font-family: var(--r-num);
+  font-size: 22px;
+  color: var(--accent-warm);
+  font-weight: 600;
+}
+.pro-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: linear-gradient(90deg, var(--accent-warm) var(--sval, 0%), var(--accent-mist) var(--sval, 0%));
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+.pro-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  background: var(--accent-warm);
+  border-radius: 50%;
+  border: 3px solid var(--card-bg);
+  box-shadow: 0 2px 8px rgba(160,103,75,0.35);
+  cursor: grab;
+  transition: transform 0.15s ease;
+}
+.pro-slider::-webkit-slider-thumb:hover,
+.pro-slider:active::-webkit-slider-thumb { transform: scale(1.2); }
+.pro-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  background: var(--accent-warm);
+  border-radius: 50%;
+  border: 3px solid var(--card-bg);
+  cursor: grab;
+}
+
+/* ========== 12. Progress Nav ========== */
+.progress-nav {
+  position: fixed;
+  right: 28px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 100;
+  padding: 16px 10px;
+  background: rgba(249,249,247,0.7);
+  backdrop-filter: blur(6px);
+  border-radius: 24px;
+  border: 1px solid rgba(224,220,216,0.5);
+}
+.progress-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent-mist);
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+}
+.progress-dot:hover { background: var(--accent-light); transform: scale(1.3); }
+.progress-dot.active {
+  background: var(--accent-warm);
+  transform: scale(1.3);
+}
+.progress-dot::after {
+  content: attr(data-label);
+  position: absolute;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-sub);
+  opacity: 0;
+  pointer-events: none;
+  background: var(--card-bg);
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--accent-mist);
+  transition: opacity 0.2s ease;
+}
+.progress-dot:hover::after { opacity: 1; }
+
+/* ========== 13. Hero Section ========== */
+#hero {
+  background: linear-gradient(180deg, #f9f9f7 0%, #f4f1ec 100%);
+  overflow: hidden;
+}
+.hero-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.9;
+}
+.hero-canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hero-title-wrap {
+  text-align: center;
+  position: relative;
+  z-index: 2;
+}
+.hero-scroll-hint {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--text-sub);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  animation: scrollBob 2s ease-in-out infinite;
+  z-index: 3;
+}
+@keyframes scrollBob {
+  0%, 100% { transform: translateX(-50%) translateY(0); opacity: 0.7; }
+  50% { transform: translateX(-50%) translateY(8px); opacity: 1; }
+}
+
+/* ========== 14. Three.js Canvas ========== */
+.three-canvas {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: linear-gradient(135deg, #f9f9f7 0%, #f4f1ec 100%);
+  border-radius: 12px;
+  border: 1px solid var(--accent-mist);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  position: relative;
+  cursor: grab;
+}
+.three-canvas:active { cursor: grabbing; }
+.three-canvas canvas { display: block; width: 100% !important; height: 100% !important; }
+.three-caption {
+  text-align: center;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text-sub);
+  font-style: italic;
+}
+.three-badge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 2;
+  background: rgba(249,249,247,0.88);
+  border: 1px solid var(--accent-mist);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text-sub);
+  letter-spacing: 0.05em;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+.three-badge strong { color: var(--accent-warm); font-weight: 600; }
+
+.feature-overlay {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 180px;
+  background: rgba(255,255,255,0.96);
+  border: 1px solid var(--accent-mist);
+  border-left: 3px solid var(--accent-warm);
+  border-radius: 8px;
+  padding: 12px 14px;
+  z-index: 3;
+  box-shadow: var(--shadow-card);
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.feature-overlay.visible { opacity: 1; pointer-events: auto; }
+.feature-overlay h5 {
+  font-family: var(--r-heading);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text-ink);
+  margin-bottom: 6px;
+}
+.feature-overlay p {
+  font-size: 12px;
+  color: var(--text-sub);
+  line-height: 1.6;
+}
+.feature-overlay .mini-k {
+  display: grid;
+  grid-template-columns: repeat(3, 18px);
+  gap: 2px;
+  margin-top: 8px;
+}
+.feature-overlay .mini-k div {
+  aspect-ratio: 1;
+  font-family: var(--r-num);
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  background: var(--bg-paper-warm);
+}
+
+/* ========== 15. Convolution Calc Panel (Ch4) ========== */
+.calc-panel {
+  margin-top: 32px;
+  padding: 24px;
+  background: var(--card-bg);
+  border: 1px solid var(--accent-mist);
+  border-left: 3px solid var(--accent-warm);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+}
+.calc-panel h4 {
+  font-family: var(--r-heading);
+  font-size: 16px;
+  color: var(--accent-warm);
+  margin-bottom: 14px;
+  letter-spacing: 0.05em;
+}
+.calc-formula {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.calc-block {
+  text-align: center;
+}
+.calc-block-label {
+  font-size: 11px;
+  color: var(--text-sub);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.calc-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 40px);
+  gap: 3px;
+  padding: 6px;
+  background: var(--bg-paper-warm);
+  border-radius: 6px;
+}
+.calc-mini-cell {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--r-num);
+  font-size: 14px;
+  background: var(--card-bg);
+  border-radius: 3px;
+  border: 1px solid var(--accent-mist);
+  color: var(--text-ink);
+}
+.calc-op {
+  font-family: var(--r-num);
+  font-size: 28px;
+  color: var(--accent);
+  padding: 0 4px;
+}
+.calc-sum {
+  padding: 14px 22px;
+  background: rgba(160,103,75,0.1);
+  border-radius: 10px;
+  text-align: center;
+  min-width: 100px;
+}
+.calc-sum-val {
+  font-family: var(--r-num);
+  font-size: 28px;
+  color: var(--accent-warm);
+  line-height: 1;
+}
+.calc-sum-label {
+  font-size: 11px;
+  color: var(--text-sub);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+.timeline-slider {
+  margin-top: 24px;
+  padding: 0 8px;
+}
+
+/* ========== 16. ReLU / Pool (Ch6) ========== */
+.dual-map {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 20px;
+  align-items: center;
+}
+.map-label {
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-sub);
+  margin-top: 10px;
+  letter-spacing: 0.1em;
+}
+.arrow-flow {
+  width: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-warm);
+  font-size: 28px;
+  font-family: var(--r-num);
+}
+
+/* ========== 17. Deep Explorer (Ch7) ========== */
+.depth-explorer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px;
+  align-items: center;
+}
+.depth-vis {
+  background: var(--card-bg);
+  border: 1px solid var(--accent-mist);
+  border-radius: 14px;
+  padding: 28px;
+  box-shadow: var(--shadow-card);
+  position: relative;
+}
+.depth-vis canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  display: block;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  background: var(--bg-paper-warm);
+}
+.depth-vis-meta {
+  margin-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-sub);
+  letter-spacing: 0.05em;
+}
+.depth-timeline {
+  display: flex;
+  gap: 4px;
+  margin: 20px 0 12px;
+  position: relative;
+  padding: 4px;
+  background: var(--bg-paper-warm);
+  border-radius: 10px;
+}
+.depth-step {
+  flex: 1;
+  text-align: center;
+  padding: 10px 6px;
+  font-size: 13px;
+  color: var(--text-faint);
+  font-family: var(--r-main);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease;
+  border-radius: 8px;
+  letter-spacing: 0.05em;
+}
+.depth-step.active {
+  color: #fff;
+  background: var(--accent-warm);
+  font-weight: 600;
+}
+.depth-step:hover:not(.active) {
+  color: var(--accent-warm);
+  background: rgba(160,103,75,0.05);
+}
+.depth-info {
+  padding: 8px 0;
+}
+.depth-info .depth-tag {
+  display: inline-block;
+  padding: 5px 14px;
+  background: rgba(160,103,75,0.12);
+  color: var(--accent-warm);
+  border-radius: 6px;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  margin-bottom: 18px;
+  font-weight: 600;
+}
+.depth-info h3 {
+  font-family: var(--r-heading);
+  font-size: clamp(26px, 3vw, 36px);
+  color: var(--text-ink);
+  margin-bottom: 14px;
+  letter-spacing: -0.01em;
+}
+.depth-info p {
+  color: var(--text-sub);
+  line-height: 1.85;
+  margin-bottom: 12px;
+}
+.depth-info .depth-examples {
+  margin-top: 20px;
+  padding: 14px 16px;
+  background: var(--bg-paper-warm);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text-ink);
+}
+.depth-info .depth-examples strong {
+  color: var(--accent-warm);
+  font-weight: 600;
+}
+
+/* ========== 18. Feature Voting (Ch8) ========== */
+.vote-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  align-items: start;
+}
+.vote-left { display: flex; flex-direction: column; gap: 16px; }
+.vote-panel {
+  padding: 28px;
+}
+.vote-panel h3 {
+  margin-bottom: 4px;
+}
+.vote-panel .vote-sub {
+  font-size: 13px;
+  color: var(--text-sub);
+  margin-bottom: 24px;
+  font-style: italic;
+}
+.feature-row {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--accent-mist);
+}
+.feature-row:last-child { border-bottom: none; }
+.feature-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.feature-row-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.feature-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--bg-paper-warm);
+  border: 1px solid var(--accent-mist);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.feature-name {
+  font-weight: 500;
+  color: var(--text-ink);
+  font-size: 15px;
+}
+.feature-hint {
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-top: 2px;
+}
+.feature-strength {
+  font-family: var(--r-num);
+  font-size: 20px;
+  color: var(--accent-warm);
+  font-weight: 600;
+  min-width: 56px;
+  text-align: right;
+}
+
+.prob-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.prob-row {
+  display: grid;
+  grid-template-columns: 32px 1fr 64px;
+  gap: 14px;
+  align-items: center;
+}
+.prob-digit {
+  font-family: var(--r-num);
+  font-size: 22px;
+  color: var(--text-sub);
+  text-align: center;
+  transition: color 0.3s ease;
+}
+.prob-bar-track {
+  height: 12px;
+  background: var(--bg-paper-warm);
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--accent-mist);
+}
+.prob-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-light), var(--accent));
+  border-radius: 6px;
+  transition: width 0.4s cubic-bezier(0.2,0.8,0.3,1), background 0.3s ease;
+}
+.prob-row-winner .prob-digit {
+  color: var(--accent-warm);
+  font-weight: 700;
+  font-size: 26px;
+}
+.prob-row-winner .prob-bar-fill {
+  background: linear-gradient(90deg, var(--accent-warm), #c8805e);
+}
+.prob-pct {
+  font-family: var(--r-num);
+  font-size: 15px;
+  color: var(--text-sub);
+  text-align: right;
+  transition: color 0.3s ease;
+}
+.prob-row-winner .prob-pct { color: var(--accent-warm); font-weight: 600; }
+
+.prediction-card {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--accent-mist);
+  text-align: center;
+}
+.prediction-card .p-label {
+  font-size: 12px;
+  color: var(--text-sub);
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+}
+.prediction-card .p-num {
+  font-family: var(--r-num);
+  font-size: 64px;
+  color: var(--accent-warm);
+  line-height: 1;
+  margin-top: 4px;
+  transition: transform 0.3s ease;
+}
+.prediction-card .p-conf {
+  font-size: 13px;
+  color: var(--text-sub);
+  margin-top: 4px;
+}
+
+/* ========== 19. Outro ========== */
+.outro-quote {
+  font-family: var(--r-heading);
+  font-weight: 700;
+  font-size: clamp(28px, 4vw, 48px);
+  line-height: 1.5;
+  color: var(--text-ink);
+  text-align: center;
+  letter-spacing: -0.01em;
+}
+.outro-sig {
+  font-family: var(--r-num);
+  color: var(--accent-warm);
+  font-size: 18px;
+  letter-spacing: 0.3em;
+  text-align: center;
+  margin-top: 3em;
+}
+
+/* ========== 20. Reveal ========== */
+.reveal {
+  opacity: 0;
+  transform: translateY(30px);
+}
+.reveal-slow { transition-delay: 0.2s; }
+
+/* ========== 21. Responsive ========== */
+@media (max-width: 980px) {
+  .split, .depth-explorer, .vote-layout { grid-template-columns: 1fr; gap: 40px; }
+  .progress-nav { right: 12px; }
+  .progress-dot::after { display: none; }
+  .chapter { padding: 80px 20px; }
+  h1 { font-size: 44px; }
+  h2 { font-size: 28px; }
+  .feature-overlay { position: static; width: 100%; margin-top: 12px; }
+}
+@media (max-width: 600px) {
+  .pixel-grid, .feature-map { max-width: 320px; }
+  .dual-map { grid-template-columns: 1fr; gap: 24px; }
+  .arrow-flow { transform: rotate(90deg); }
+  .three-canvas { aspect-ratio: 1; }
+  .glass-card, .vote-panel, .depth-vis { padding: 20px; }
+  .calc-mini-grid { grid-template-columns: repeat(3, 32px); }
+  .calc-formula { gap: 10px; }
+}
+
+.three-fallback { display: none; }
+@media (max-width: 500px) {
+  .three-canvas { display: none; }
+  .three-fallback {
+    display: block;
+    padding: 40px 20px;
+    background: var(--bg-paper-warm);
+    border: 1px dashed var(--accent-light);
+    border-radius: 10px;
+    text-align: center;
+    color: var(--text-sub);
+    font-size: 14px;
+    font-style: italic;
+  }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ========== Chapter 1: Hero ========== -->
+  <section id="hero" class="chapter chapter-tall" data-chapter="0">
+    <div class="hero-canvas-wrap">
+      <canvas id="hero-canvas"></canvas>
+    </div>
+    <div class="container container-narrow hero-title-wrap">
+      <div class="eyebrow reveal">CNN · 卷積神經網路</div>
+      <h1 class="reveal" style="margin-bottom: 0.4em;">機器<br>如何閱讀<br><span class="accent-text">一張圖？</span></h1>
+      <p class="lead reveal reveal-slow" style="max-width: 560px; margin: 2em auto 0;">
+        不是一眼看完整張圖。<br>而是無數個小區域，逐一掃過、計算、組合。
+      </p>
+      <div class="outro-sig reveal reveal-slow" style="margin-top: 3em;">— 煎餃 視覺筆記</div>
+    </div>
+    <div class="hero-scroll-hint">下滑繼續 ↓</div>
+  </section>
+
+  <!-- ========== Chapter 2: Pixel Matrix ========== -->
+  <section id="pixels" class="chapter" data-chapter="1">
+    <div class="container" style="max-width: 920px;">
+      <div class="chapter-question reveal">
+        <div class="q-label">Q · 02</div>
+        <div class="q-body">你看到的是一個「3」。那機器看到的，是什麼？</div>
+        <div class="q-hint">提示：機器沒有眼睛，它只能讀表格。</div>
+      </div>
+
+      <div class="split">
+        <div class="body-text reveal">
+          <div class="chapter-num">— 02 —</div>
+          <div class="eyebrow" style="margin-top: 12px;">輸入</div>
+          <h2>一張圖<br>其實是一個<span class="accent-text">數字矩陣</span></h2>
+          <p>把一張 28×28 的手寫「3」放大，它不是連續的筆畫，而是 <span class="accent-text">784 個小方格</span>。每格存一個 0（純白）到 255（純黑）的數字。</p>
+          <p>所謂「機器閱讀圖片」—— 讀的就是這張表。</p>
+          <div class="divider-line"></div>
+          <p class="muted" style="font-size: 14px;">把滑鼠移到任一格，看看它的灰階值。</p>
+        </div>
+        <div class="pixel-stage reveal reveal-slow">
+          <div class="glass-card-plain" style="padding: 24px;">
+            <div class="pixel-grid">
+              <div
+                v-for="(v, i) in pixelsFlat"
+                :key="'px-'+i"
+                class="pixel"
+                :class="{'pixel-highlight': hoverIdx === i}"
+                :style="{ background: pixelColor(v) }"
+                @mouseenter="hoverIdx = i"
+                @mouseleave="hoverIdx = null"
+              ></div>
+            </div>
+            <div class="pixel-tooltip" style="margin-top: 16px; width: 100%; justify-content: center;">
+              <template v-if="hoverIdx !== null">
+                <span class="muted">位置 [{{ Math.floor(hoverIdx / 28) }}, {{ hoverIdx % 28 }}]</span>
+                <span class="val">{{ pixelsFlat[hoverIdx] }}</span>
+                <span class="muted" style="font-size: 12px;">/ 255</span>
+              </template>
+              <template v-else>
+                <span class="muted">28 × 28 = 784 個像素</span>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Chapter 3: Filter / Custom Kernel ========== -->
+  <section id="filter-intro" class="chapter chapter-tall" data-chapter="2">
+    <div class="container">
+      <div class="chapter-question reveal">
+        <div class="q-label">Q · 03</div>
+        <div class="q-body">如果只能帶一副「偏見」去看這張圖，你會想看到什麼？</div>
+        <div class="q-hint">試著切換三種預設濾鏡，或自己調整每一格的值。</div>
+      </div>
+
+      <div class="split">
+        <div class="pixel-stage reveal">
+          <div class="glass-card" style="text-align: center; min-width: 320px;">
+            <div class="info-label">{{ isCustomKernel ? '自訂 Kernel' : currentKernelMeta.name }}</div>
+            <h3 style="margin-top: 16px;">3 × 3 Kernel</h3>
+            <div class="kernel-grid">
+              <div
+                v-for="(val, i) in currentKernelFlat"
+                :key="'k-'+i"
+                class="kernel-cell"
+                :class="[kernelCellClass(val), isCustomKernel ? 'kernel-cell-editable' : '']"
+              >
+                <template v-if="isCustomKernel">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="-9"
+                    max="9"
+                    v-model.number="customKernelValues[i]"
+                    @focus="$event.target.select()"
+                  />
+                </template>
+                <template v-else>{{ formatKernelVal(val) }}</template>
+              </div>
+            </div>
+            <p class="muted" style="margin-top: 20px; font-size: 13px; line-height: 1.7; min-height: 48px;">
+              {{ isCustomKernel ? '自己動手改每一格，kernel 變成你的指令。' : currentKernelMeta.description }}
+            </p>
+            <div class="kernel-switcher">
+              <button
+                v-for="(k, key) in KERNELS"
+                :key="key"
+                class="btn btn-small"
+                :class="{'btn-active': !isCustomKernel && selectedKernel === key}"
+                @click="selectKernel(key)"
+              >{{ k.name }}</button>
+              <button
+                class="btn btn-small"
+                :class="{'btn-active': isCustomKernel}"
+                @click="toggleCustomKernel"
+              >自訂</button>
+            </div>
+          </div>
+        </div>
+        <div class="body-text reveal reveal-slow">
+          <div class="chapter-num">— 03 —</div>
+          <div class="eyebrow" style="margin-top: 12px;">Filter</div>
+          <h2>一把<span class="accent-text">小小的尺</span>，<br>用來偵測花樣</h2>
+          <p><span class="accent-text">Kernel（核）</span>是一個很小的數字矩陣。把它想像成一片帶著偏好的濾鏡：</p>
+          <p>中心值高、周圍值負，就會對「明暗對比強烈」的位置大力反應——那裡通常是邊緣。</p>
+          <p>把你自訂 kernel 的中心改大（例如 9），四周改成 -1，它就學會了偵測邊緣。把中心改回 1、四周都 1，它就變成了「平均模糊」。</p>
+          <p class="accent-text" style="margin-top: 1em;">這就是 CNN 的第一個魔法 —— kernel 長什麼樣，它就看到什麼。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Chapter 4: Convolution Process ========== -->
+  <section id="convolution" class="chapter chapter-tall" data-chapter="3">
+    <div class="container">
+      <div class="chapter-question reveal">
+        <div class="q-label">Q · 04</div>
+        <div class="q-body">這把尺，是怎麼「滑」過一整張圖的？每一步，它到底在算什麼？</div>
+        <div class="q-hint">按播放、或拖動下方時間軸。滑到任何位置都會顯示那一步的計算細節。</div>
+      </div>
+
+      <div class="split reveal">
+        <div class="pixel-stage">
+          <div class="glass-card-plain" style="padding: 20px;">
+            <div class="map-label" style="margin-bottom: 10px; margin-top: 0;">輸入 · 28 × 28（點任一格跳過去）</div>
+            <div
+              class="pixel-grid"
+              style="margin: 0 auto; cursor: pointer;"
+              @click="onInputClick($event)"
+            >
+              <div
+                v-for="(v, i) in pixelsFlat"
+                :key="'cv-'+i"
+                class="pixel"
+                :style="{ background: pixelColor(v) }"
+              ></div>
+              <div
+                class="pixel-window"
+                :style="convWindowStyle"
+              ></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pixel-stage">
+          <div class="glass-card-plain" style="padding: 20px;">
+            <div class="map-label" style="margin-bottom: 10px; margin-top: 0;">Feature Map · 26 × 26</div>
+            <div
+              class="feature-map"
+              :style="{ gridTemplateColumns: 'repeat(26, 1fr)', margin: '0 auto' }"
+            >
+              <div
+                v-for="(v, i) in convFeatureFlat"
+                :key="'fm-'+i"
+                class="feature-cell"
+                :class="{'feature-cell-null': v === null, 'feature-cell-new': i === convLastFilledIdx}"
+                :style="{ background: v === null ? 'var(--bg-paper)' : activationColor(v) }"
+              ></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 計算面板：顯示當前 3×3 × kernel → sum -->
+      <div class="calc-panel reveal reveal-slow" v-if="convDetail">
+        <h4>第 {{ convDetail.stepNo }} 步：位置 [{{ convDetail.r }}, {{ convDetail.c }}] 的計算</h4>
+        <div class="calc-formula">
+          <div class="calc-block">
+            <div class="calc-block-label">輸入 3×3（墨色值）</div>
+            <div class="calc-mini-grid">
+              <div
+                v-for="(v, i) in convDetail.pixels"
+                :key="'cp-'+i"
+                class="calc-mini-cell"
+                :style="{ background: `rgba(44,44,44,${v/400})`, color: v > 120 ? '#fff' : 'var(--text-ink)' }"
+              >{{ v }}</div>
+            </div>
+          </div>
+          <div class="calc-op">×</div>
+          <div class="calc-block">
+            <div class="calc-block-label">Kernel</div>
+            <div class="calc-mini-grid">
+              <div
+                v-for="(v, i) in convDetail.kernelFlat"
+                :key="'ck-'+i"
+                class="calc-mini-cell"
+                :class="kernelCellClass(v)"
+              >{{ formatKernelVal(v) }}</div>
+            </div>
+          </div>
+          <div class="calc-op">=</div>
+          <div class="calc-sum">
+            <div class="calc-sum-val">{{ convDetail.sum > 0 ? '+' : '' }}{{ Math.round(convDetail.sum) }}</div>
+            <div class="calc-sum-label">Sum</div>
+          </div>
+        </div>
+        <p class="muted" style="text-align: center; margin-top: 14px; font-size: 13px;">
+          將對應格子相乘再加總 —— 這個數字就是 feature map 上亮起的那一格。
+        </p>
+      </div>
+
+      <!-- 時間軸 slider -->
+      <div class="timeline-slider reveal reveal-slow">
+        <div class="slider-head">
+          <span class="s-label">卷積時間軸</span>
+          <span class="s-val">{{ convCursor }} / {{ convTotalSteps }}</span>
+        </div>
+        <input
+          type="range"
+          class="pro-slider"
+          min="0"
+          :max="convTotalSteps"
+          :value="convCursor"
+          @input="seekConvolution(+$event.target.value)"
+          :style="{ '--sval': (convCursor / convTotalSteps * 100) + '%' }"
+        />
+      </div>
+
+      <div class="ctrl-row" style="margin-top: 28px;">
+        <button class="btn" @click="stepConvolutionBtn" :disabled="convIsPlaying">單步 →</button>
+        <button
+          class="btn btn-primary"
+          @click="toggleConvPlay"
+        >{{ convIsPlaying ? '⏸ 暫停' : '▶ 播放' }}</button>
+        <button class="btn" @click="resetConvolution" :disabled="convIsPlaying">↺ 重置</button>
+        <div class="ctrl-group" style="margin-left: 20px;">
+          <button
+            v-for="s in [0.5, 1, 2]"
+            :key="'sp-'+s"
+            class="btn btn-small"
+            :class="{'btn-active': convSpeed === s}"
+            @click="convSpeed = s"
+          >{{ s }}×</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Chapter 5: Feature Map Stack ========== -->
+  <section id="feature-stack" class="chapter" data-chapter="4">
+    <div class="container">
+      <div class="chapter-question reveal">
+        <div class="q-label">Q · 05</div>
+        <div class="q-body">一個 kernel 只看得見一種花樣。若同時帶上八把呢？</div>
+        <div class="q-hint">拖曳右側立方體旋轉；點任一面看它學到了什麼。</div>
+      </div>
+
+      <div class="split">
+        <div class="body-text reveal">
+          <div class="chapter-num">— 05 —</div>
+          <div class="eyebrow" style="margin-top: 12px;">多重特徵</div>
+          <h2>同時用<span class="accent-text">八把尺</span>掃，<br>就得到八張特徵圖</h2>
+          <p>剛才只示範了一個 kernel。實務上，CNN 第一層通常有 <span class="accent-text">32 到 64 個</span> kernel 同時運作。有的偵測垂直邊、有的偵測橫向邊、有的偵測對角線、有的偵測弧度。</p>
+          <p>每個 kernel 都會產出自己的 feature map。把它們堆疊起來，就形成一個立體的「感官切片」。</p>
+          <p class="accent-text" style="font-size: 14px; margin-top: 1em;">試試點擊任一張 feature map，看它到底是用哪把 kernel 做出來的。</p>
+        </div>
+        <div class="reveal reveal-slow">
+          <div class="three-canvas" id="stack-canvas">
+            <div class="three-badge">點擊任一面 · <strong>聚焦</strong></div>
+            <div class="feature-overlay" id="stack-overlay">
+              <h5 id="stack-overlay-title">—</h5>
+              <p id="stack-overlay-desc">—</p>
+              <div class="mini-k" id="stack-overlay-kernel"></div>
+            </div>
+          </div>
+          <div class="three-fallback">手機版已簡化此 3D 視覺化 — 請用電腦查看完整效果</div>
+          <div class="three-caption">8 張 feature map · 拖曳旋轉 · 點擊聚焦</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Chapter 6: ReLU + Pooling ========== -->
+  <section id="relu-pool" class="chapter chapter-tall" data-chapter="5">
+    <div class="container">
+      <div class="chapter-question reveal">
+        <div class="q-label">Q · 06</div>
+        <div class="q-body">特徵圖裡還有一堆「無用的負反應」與雜訊。怎麼清乾淨？</div>
+        <div class="q-hint">調整下方 pool size、stride、類型，看 feature map 怎麼被壓縮。</div>
+      </div>
+
+      <div class="split reveal" style="gap: 40px;">
+        <div class="glass-card-plain">
+          <h3 style="text-align: center;">ReLU · 激活</h3>
+          <div class="dual-map">
+            <div>
+              <div
+                class="feature-map"
+                :style="{ gridTemplateColumns: 'repeat(26, 1fr)' }"
+              >
+                <div
+                  v-for="(v, i) in reluBeforeFlat"
+                  :key="'rb-'+i"
+                  class="feature-cell"
+                  :style="{ background: activationColor(v) }"
+                ></div>
+              </div>
+              <div class="map-label">原始（含負值）</div>
+            </div>
+            <div class="arrow-flow">→</div>
+            <div>
+              <div
+                class="feature-map"
+                :style="{ gridTemplateColumns: 'repeat(26, 1fr)' }"
+              >
+                <div
+                  v-for="(v, i) in reluAfterFlat"
+                  :key="'ra-'+i"
+                  class="feature-cell"
+                  :style="{ background: activationColor(v) }"
+                ></div>
+              </div>
+              <div class="map-label">ReLU 後 · 負值 → 0</div>
+            </div>
+          </div>
+          <p class="muted" style="margin-top: 20px; font-size: 13px; text-align: center;">
+            max(0, x) —— 比零小的數全部夷平成「沒反應」。
+          </p>
+        </div>
+
+        <div class="glass-card-plain">
+          <h3 style="text-align: center;">Pooling · 降維</h3>
+          <div class="dual-map">
+            <div>
+              <div
+                class="feature-map"
+                :style="{ gridTemplateColumns: 'repeat(26, 1fr)' }"
+              >
+                <div
+                  v-for="(v, i) in reluAfterFlat"
+                  :key="'pb-'+i"
+                  class="feature-cell"
+                  :style="{ background: activationColor(v) }"
+                ></div>
+              </div>
+              <div class="map-label">26 × 26</div>
+            </div>
+            <div class="arrow-flow">→</div>
+            <div>
+              <div
+                class="feature-map"
+                :style="{ gridTemplateColumns: `repeat(${pooledSize}, 1fr)` }"
+              >
+                <div
+                  v-for="(v, i) in pooledFlat"
+                  :key="'pa-'+i"
+                  class="feature-cell"
+                  :style="{ background: activationColor(v) }"
+                ></div>
+              </div>
+              <div class="map-label">{{ pooledSize }} × {{ pooledSize }}</div>
+            </div>
+          </div>
+
+          <div style="margin-top: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+            <div>
+              <div class="slider-head">
+                <span class="s-label">Pool Size</span>
+                <span class="s-val">{{ poolSize }}×{{ poolSize }}</span>
+              </div>
+              <div class="ctrl-group" style="width: 100%;">
+                <button
+                  v-for="s in [2, 3, 4]"
+                  :key="'psz-'+s"
+                  class="btn btn-small"
+                  :class="{'btn-active': poolSize === s}"
+                  @click="poolSize = s"
+                  style="flex: 1;"
+                >{{ s }}</button>
+              </div>
+            </div>
+            <div>
+              <div class="slider-head">
+                <span class="s-label">Stride</span>
+                <span class="s-val">{{ poolingStride }}</span>
+              </div>
+              <div class="ctrl-group" style="width: 100%;">
+                <button
+                  v-for="s in [1, 2, 3]"
+                  :key="'ps-'+s"
+                  class="btn btn-small"
+                  :class="{'btn-active': poolingStride === s}"
+                  @click="poolingStride = s"
+                  style="flex: 1;"
+                >{{ s }}</button>
+              </div>
+            </div>
+          </div>
+          <div class="ctrl-row" style="margin-top: 18px;">
+            <span class="muted" style="font-size: 13px;">取值方式：</span>
+            <div class="ctrl-group">
+              <button
+                class="btn btn-small"
+                :class="{'btn-active': poolType === 'max'}"
+                @click="poolType = 'max'"
+              >Max（最大）</button>
+              <button
+                class="btn btn-small"
+                :class="{'btn-active': poolType === 'avg'}"
+                @click="poolType = 'avg'"
+              >Avg（平均）</button>
+            </div>
+          </div>
+          <p class="muted" style="margin-top: 14px; font-size: 13px; text-align: center;">
+            {{ poolType === 'max' ? '保留每區塊最強反應，抓特徵。' : '取每區塊平均，抓整體趨勢。' }}
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Chapter 7: Deep Explorer (INTERACTIVE) ========== -->
+  <section id="deep-features" class="chapter chapter-tall" data-chapter="6">
+    <div class="container">
+      <div class="chapter-question reveal">
+        <div class="q-label">Q · 07</div>
+        <div class="q-body">第 1 層看邊緣。第 2 層看紋理。第 4 層看整個物體 —— 這個「越疊越抽象」是怎麼發生的？</div>
+        <div class="q-hint">拖動下方層數，看每層 CNN 真正「興奮」的視覺模式。</div>
+      </div>
+
+      <div class="depth-explorer reveal">
+        <div class="depth-vis">
+          <canvas id="depth-canvas" width="320" height="320"></canvas>
+          <div class="depth-vis-meta">
+            <span>神經元最愛的視覺模式</span>
+            <span>Layer {{ depthLevel + 1 }} / 4</span>
+          </div>
+          <div class="depth-timeline">
+            <div
+              v-for="(d, i) in DEPTH_LEVELS"
+              :key="'dt-'+i"
+              class="depth-step"
+              :class="{active: depthLevel === i}"
+              @click="setDepth(i)"
+            >{{ d.label }}</div>
+          </div>
+          <div class="slider-wrap">
+            <input
+              type="range"
+              class="pro-slider"
+              min="0"
+              max="3"
+              step="1"
+              :value="depthLevel"
+              @input="setDepth(+$event.target.value)"
+              :style="{ '--sval': (depthLevel / 3 * 100) + '%' }"
+            />
+          </div>
+        </div>
+
+        <div class="depth-info">
+          <div class="depth-tag">{{ currentDepth.tag }}</div>
+          <h3>{{ currentDepth.title }}</h3>
+          <p>{{ currentDepth.desc1 }}</p>
+          <p>{{ currentDepth.desc2 }}</p>
+          <div class="depth-examples">
+            <strong>典型反應：</strong>{{ currentDepth.examples }}
+          </div>
+        </div>
+      </div>
+
+      <p class="muted" style="text-align: center; margin-top: 48px; max-width: 700px; margin-left: auto; margin-right: auto; font-size: 14px;">
+        沒有人告訴 CNN「3 由上下兩個彎組成」。它只是在數百萬張圖上反覆被調參，自己長出這種層級結構。
+      </p>
+    </div>
+  </section>
+
+  <!-- ========== Chapter 8: FC Voting (INTERACTIVE) ========== -->
+  <section id="fc-softmax" class="chapter chapter-tall" data-chapter="7">
+    <div class="container">
+      <div class="chapter-question reveal">
+        <div class="q-label">Q · 08</div>
+        <div class="q-body">所有特徵都偵測好了。這些「證據」如何被投成一個答案：是 3？還是 8？</div>
+        <div class="q-hint">拖動右側四個特徵滑桿，看機率條即時重算、預測結果跟著改變。</div>
+      </div>
+
+      <div class="vote-layout reveal">
+        <div class="vote-left">
+          <div class="three-canvas" id="fc-canvas">
+            <div class="three-badge">全連接層 · <strong>{{ computedWinner }}</strong> 勝出</div>
+          </div>
+          <div class="three-fallback">手機版已簡化此視覺化</div>
+          <div class="three-caption">特徵 → 加權 → Softmax · 即時更新</div>
+          <div class="prediction-card" style="margin-top: 4px;">
+            <div class="p-label">PREDICTION</div>
+            <div class="p-num">{{ computedWinner }}</div>
+            <div class="p-conf">信心 {{ (computedProbabilities[computedWinner] * 100).toFixed(1) }}%</div>
+          </div>
+        </div>
+
+        <div class="glass-card-plain vote-panel">
+          <h3>你偵測到哪些特徵？</h3>
+          <p class="vote-sub">這些滑桿代表 CNN 在各 feature map 上的「強度」。</p>
+
+          <div
+            v-for="(f, i) in FEATURES"
+            :key="'f-'+i"
+            class="feature-row"
+          >
+            <div class="feature-row-head">
+              <div class="feature-row-title">
+                <div class="feature-icon" v-html="f.icon"></div>
+                <div>
+                  <div class="feature-name">{{ f.name }}</div>
+                  <div class="feature-hint">{{ f.hint }}</div>
+                </div>
+              </div>
+              <div class="feature-strength">{{ Math.round(featureStrengths[i] * 100) }}%</div>
+            </div>
+            <input
+              type="range"
+              class="pro-slider"
+              min="0"
+              max="100"
+              :value="featureStrengths[i] * 100"
+              @input="featureStrengths[i] = +$event.target.value / 100"
+              :style="{ '--sval': (featureStrengths[i] * 100) + '%' }"
+            />
+          </div>
+
+          <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--accent-mist);">
+            <div style="font-size: 13px; color: var(--text-sub); letter-spacing: 0.1em; margin-bottom: 12px;">
+              SOFTMAX 輸出機率
+            </div>
+            <div class="prob-list">
+              <div
+                v-for="(p, i) in computedProbabilities"
+                :key="'cp-'+i"
+                class="prob-row"
+                :class="{'prob-row-winner': i === computedWinner}"
+              >
+                <div class="prob-digit">{{ i }}</div>
+                <div class="prob-bar-track">
+                  <div
+                    class="prob-bar-fill"
+                    :style="{ width: (p * 100).toFixed(1) + '%' }"
+                  ></div>
+                </div>
+                <div class="prob-pct">{{ (p * 100).toFixed(1) }}%</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ctrl-row" style="margin-top: 20px;">
+            <button class="btn btn-small" @click="resetFeatures">↺ 恢復預設</button>
+            <button class="btn btn-small" @click="presetFeatures('3')">預設「3」</button>
+            <button class="btn btn-small" @click="presetFeatures('1')">預設「1」</button>
+            <button class="btn btn-small" @click="presetFeatures('8')">預設「8」</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Chapter 9: Outro ========== -->
+  <section id="outro" class="chapter chapter-tall" data-chapter="8">
+    <div class="container container-narrow" style="text-align: center;">
+      <div class="chapter-num reveal">— 09 —</div>
+      <div class="eyebrow reveal" style="margin-top: 12px;">結語</div>
+
+      <div class="chapter-question reveal" style="text-align: left; margin-top: 40px; max-width: 560px;">
+        <div class="q-label">最後一問</div>
+        <div class="q-body">那麼，CNN 真的「看懂」了這張圖嗎？</div>
+      </div>
+
+      <div class="outro-quote reveal" style="margin-top: 60px;">
+        CNN 不會一眼看懂一張圖。
+      </div>
+      <div class="outro-quote reveal reveal-slow" style="margin-top: 24px; color: var(--accent-warm);">
+        它只是把一張圖，<br>拆成無數個小問題，<br>逐一回答。
+      </div>
+
+      <div class="divider-line reveal" style="margin: 60px auto;"></div>
+
+      <p class="body-text reveal" style="max-width: 560px; margin: 0 auto; text-align: left;">
+        從像素矩陣，到邊緣偵測，到多層堆疊，到最終投票——<br>
+        整個過程其實沒有一步用到「理解」。機器不知道「3」是什麼，也沒有眼睛。
+      </p>
+      <p class="body-text reveal reveal-slow" style="max-width: 560px; margin: 1.4em auto 0; text-align: left;">
+        但當數百萬張圖片經過同樣的流程反覆調參，<span class="accent-text">這條計算管道最終長出了某種近似視覺的能力</span>。
+      </p>
+
+      <div class="outro-sig reveal reveal-slow" style="margin-top: 80px;">— 煎餃 · 視覺筆記</div>
+    </div>
+  </section>
+
+</div> <!-- /#app -->
+
+<!-- Progress Nav -->
+<nav class="progress-nav" id="progress-nav"></nav>
+
+<!-- ========== CDN Scripts ========== -->
+<script src="https://unpkg.com/vue@3.4.38/dist/vue.global.prod.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  // ============================================================
+  // 1. 常數與資料
+  // ============================================================
+
+  function generateDigit3() {
+    const N = 28;
+    const m = Array.from({ length: N }, () => new Array(N).fill(255));
+    const ink = (r, c, v) => { if (r >= 0 && r < N && c >= 0 && c < N) m[r][c] = Math.min(m[r][c], v); };
+    // 頂部橫畫
+    for (let c = 8; c <= 20; c++) { ink(5, c, 70); ink(6, c, 18); ink(7, c, 40); }
+    for (let r = 5; r <= 7; r++) { ink(r, 7, 90); ink(r, 21, 60); }
+    // 右上彎
+    for (let r = 7; r <= 13; r++) { ink(r, 19, 55); ink(r, 20, 20); ink(r, 21, 35); }
+    ink(8, 20, 10); ink(9, 20, 15); ink(10, 20, 12); ink(11, 20, 15); ink(12, 20, 20);
+    // 中間橫
+    for (let c = 12; c <= 19; c++) { ink(12, c, 80); ink(13, c, 25); ink(14, c, 50); }
+    ink(13, 11, 95);
+    // 右下彎
+    for (let r = 14; r <= 20; r++) { ink(r, 19, 55); ink(r, 20, 20); ink(r, 21, 35); }
+    ink(15, 20, 15); ink(16, 20, 12); ink(17, 20, 10); ink(18, 20, 15); ink(19, 20, 20);
+    // 底部橫
+    for (let c = 8; c <= 20; c++) { ink(20, c, 45); ink(21, c, 15); ink(22, c, 60); }
+    for (let r = 20; r <= 22; r++) { ink(r, 7, 80); ink(r, 21, 55); }
+    // 抖動
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (m[r][c] < 255) {
+          const jitter = ((r * 7 + c * 13) % 20) - 10;
+          m[r][c] = Math.max(0, Math.min(255, m[r][c] + jitter));
+        }
+      }
+    }
+    return m;
+  }
+
+  const DIGIT_3 = generateDigit3();
+
+  const KERNELS = {
+    edge: {
+      name: '邊緣偵測',
+      matrix: [[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]],
+      description: '中心強、周圍弱。滑過明暗對比強烈的位置就會大力反應。'
+    },
+    sharpen: {
+      name: '銳化',
+      matrix: [[0, -1, 0], [-1, 5, -1], [0, -1, 0]],
+      description: '強調中心像素、抑制周圍。讓原本模糊的輪廓變銳利。'
+    },
+    blur: {
+      name: '模糊',
+      matrix: [
+        [1 / 9, 1 / 9, 1 / 9],
+        [1 / 9, 1 / 9, 1 / 9],
+        [1 / 9, 1 / 9, 1 / 9]
+      ],
+      description: '把 3×3 區域平均起來。降低噪點、讓細節變糊。'
+    }
+  };
+
+  const KERNEL_DETAILS = [
+    { name: '邊緣偵測', kernel: [[-1,-1,-1],[-1,8,-1],[-1,-1,-1]], desc: '中心強、周圍負。找出明暗交界。' },
+    { name: 'Sobel 水平', kernel: [[-1,0,1],[-2,0,2],[-1,0,1]], desc: '左負、右正。偵測垂直線條。' },
+    { name: 'Sobel 垂直', kernel: [[-1,-2,-1],[0,0,0],[1,2,1]], desc: '上負、下正。偵測水平線條。' },
+    { name: '銳化', kernel: [[0,-1,0],[-1,5,-1],[0,-1,0]], desc: '放大中心、抑制十字方向。' },
+    { name: '模糊', kernel: [[1/9,1/9,1/9],[1/9,1/9,1/9],[1/9,1/9,1/9]], desc: '平均化。讓整體變柔和。' },
+    { name: '對角 A', kernel: [[1,0,-1],[0,0,0],[-1,0,1]], desc: '抓「左上—右下」斜向。' },
+    { name: '右斜強化', kernel: [[2,-1,-1],[-1,2,-1],[-1,-1,2]], desc: '強化「左上—右下」對角方向。' },
+    { name: '左斜強化', kernel: [[-1,-1,2],[-1,2,-1],[2,-1,-1]], desc: '強化「右上—左下」對角方向。' }
+  ];
+
+  const CHAPTERS = [
+    { id: 'hero', label: '開場' },
+    { id: 'pixels', label: '像素矩陣' },
+    { id: 'filter-intro', label: 'Filter' },
+    { id: 'convolution', label: '卷積過程' },
+    { id: 'feature-stack', label: '特徵堆疊' },
+    { id: 'relu-pool', label: 'ReLU + Pool' },
+    { id: 'deep-features', label: '深層特徵' },
+    { id: 'fc-softmax', label: '分類輸出' },
+    { id: 'outro', label: '結語' }
+  ];
+
+  const DEPTH_LEVELS = [
+    {
+      label: 'Layer 1',
+      tag: 'EDGES · 邊緣',
+      title: '第一層：各種方向的小線條',
+      desc1: '在最靠近像素的這一層，CNN 的神經元只看得見很小的區域——大約 3×3 到 5×5。它們對「某個角度的邊緣」會大力反應。',
+      desc2: '每個神經元都是一把方向偏好明確的尺。幾十把合起來，就能描述一張圖「每個小地方朝哪個方向在變化」。',
+      examples: '水平線、垂直線、45° 斜線、135° 斜線、亮到暗的漸層。'
+    },
+    {
+      label: 'Layer 2',
+      tag: 'TEXTURES · 紋理',
+      title: '第二層：把邊線組合成紋理',
+      desc1: '第二層不直接看像素，它看的是「第一層 feature map 的組合」。當好幾條邊線以特定方式並排，它就興奮起來。',
+      desc2: '這裡開始浮現「條紋」「格紋」「弧度」「漩渦」這種人類會命名的紋理感。',
+      examples: '橫紋、格紋、弧度、環狀、毛茸茸的毛髮質感。'
+    },
+    {
+      label: 'Layer 3',
+      tag: 'PARTS · 部件',
+      title: '第三層：部件的輪廓浮現',
+      desc1: '再往上一層，神經元看到的範圍變得夠大，開始能辨認「物體的局部結構」。它看的是「紋理 + 位置」的組合。',
+      desc2: '對一張「貓」的照片來說，第三層會有神經元專抓「耳朵尖」「眼睛」「鬍鬚」；對手寫數字來說，則是「上方弧形」「下方彎」「直立長條」。',
+      examples: '眼睛、輪胎、數字的「上彎」「下彎」、字母的豎筆。'
+    },
+    {
+      label: 'Layer 4',
+      tag: 'OBJECTS · 整體',
+      title: '第四層：整個物體被喚醒',
+      desc1: '到了這層，神經元觀察的範圍已經涵蓋整張圖。它們辨識的不再是零件，而是「所有部件同時出現、擺在對的位置」。',
+      desc2: '這才是真正意義的「分類器」。它的輸出接到最後的全連接層，告訴你：這張圖看起來很像「3」。',
+      examples: '完整的臉、一隻完整的貓、數字 3、數字 8。'
+    }
+  ];
+
+  // 4 個特徵對 10 個類別的權重（啟發式，非真實訓練）
+  // [類別 0,1,2,3,4,5,6,7,8,9]
+  const FEATURES = [
+    {
+      name: '上方彎',
+      hint: '開口朝下的弧。3、8、9、0、5 常見',
+      icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M 4 15 Q 12 3 20 15" stroke="#a0674b" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>',
+      weights: [0.8, -0.3, 0.1, 1.1, -0.4, 0.7, -0.1, 0.2, 0.9, 1.0]
+    },
+    {
+      name: '下方彎',
+      hint: '開口朝上的弧。3、5、6、8、0 常見',
+      icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M 4 9 Q 12 21 20 9" stroke="#a0674b" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>',
+      weights: [0.7, -0.3, 0.4, 1.2, -0.2, 1.0, 0.9, 0.0, 1.0, 0.2]
+    },
+    {
+      name: '垂直長線',
+      hint: '由上貫穿到下的直線。1、4、7 最明顯',
+      icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><line x1="12" y1="3" x2="12" y2="21" stroke="#a0674b" stroke-width="2.5" stroke-linecap="round"/></svg>',
+      weights: [0.0, 1.4, -0.2, -0.2, 1.0, -0.1, -0.1, 1.1, 0.1, 0.3]
+    },
+    {
+      name: '封閉環',
+      hint: '像氣球一樣圈起來。0、6、8、9 有',
+      icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><ellipse cx="12" cy="12" rx="7" ry="8" stroke="#a0674b" stroke-width="2.2" fill="none"/></svg>',
+      weights: [1.4, -0.3, -0.1, -0.2, 0.2, -0.2, 0.9, -0.3, 1.1, 0.8]
+    }
+  ];
+
+  // 預設值（對應手寫「3」—— 上彎+下彎都強、垂直線弱、封閉環無）
+  const DEFAULT_FEATURE_STRENGTHS = [0.9, 0.85, 0.15, 0.0];
+  // 偏置（類別自有的「基礎傾向」，讓 softmax 在所有特徵為 0 時不會完全均勻）
+  const CLASS_BIAS = [-0.2, -0.1, -0.2, 0, -0.1, -0.1, -0.1, -0.1, 0, -0.1];
+
+  const PRESETS = {
+    '3': [0.9, 0.85, 0.15, 0.0],
+    '1': [0.0, 0.1, 1.0, 0.0],
+    '8': [0.7, 0.7, 0.2, 0.95]
+  };
+
+  // ============================================================
+  // 2. CNN 核心純函式
+  // ============================================================
+
+  function convolveAt(matrix, kernel, row, col) {
+    let sum = 0;
+    const kh = kernel.length, kw = kernel[0].length;
+    for (let i = 0; i < kh; i++) {
+      for (let j = 0; j < kw; j++) {
+        sum += matrix[row + i][col + j] * kernel[i][j];
+      }
+    }
+    return sum;
+  }
+
+  function convolve2D(matrix, kernel) {
+    const h = matrix.length, w = matrix[0].length;
+    const kh = kernel.length, kw = kernel[0].length;
+    const outH = h - kh + 1, outW = w - kw + 1;
+    const out = [];
+    for (let r = 0; r < outH; r++) {
+      const row = [];
+      for (let c = 0; c < outW; c++) {
+        row.push(convolveAt(matrix, kernel, r, c));
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
+  function relu(fm) {
+    return fm.map(row => row.map(v => Math.max(0, v)));
+  }
+
+  function poolGeneric(fm, size, stride, type) {
+    const h = fm.length, w = fm[0].length;
+    const outH = Math.floor((h - size) / stride) + 1;
+    const outW = Math.floor((w - size) / stride) + 1;
+    const out = [];
+    for (let r = 0; r < outH; r++) {
+      const row = [];
+      for (let c = 0; c < outW; c++) {
+        let vals = [];
+        for (let i = 0; i < size; i++) {
+          for (let j = 0; j < size; j++) {
+            vals.push(fm[r * stride + i][c * stride + j]);
+          }
+        }
+        if (type === 'max') row.push(Math.max(...vals));
+        else row.push(vals.reduce((a, b) => a + b, 0) / vals.length);
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
+  function softmax(scores, temperature) {
+    temperature = temperature || 2;
+    const mx = Math.max(...scores);
+    const exps = scores.map(s => Math.exp((s - mx) * temperature));
+    const sum = exps.reduce((a, b) => a + b, 0);
+    return exps.map(e => e / sum);
+  }
+
+  // ============================================================
+  // 3. Three.js — Feature Stack（可點擊聚焦）
+  // ============================================================
+
+  function featureMapToTexture(fm) {
+    const size = fm.length;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    let min = Infinity, max = -Infinity;
+    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+      if (fm[r][c] < min) min = fm[r][c];
+      if (fm[r][c] > max) max = fm[r][c];
+    }
+    const range = max - min || 1;
+    const img = ctx.createImageData(size, size);
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const v = (fm[r][c] - min) / range;
+        const idx = (r * size + c) * 4;
+        const warm = [160, 103, 75];
+        const paper = [249, 249, 247];
+        img.data[idx]     = Math.round(paper[0] * (1 - v) + warm[0] * v);
+        img.data[idx + 1] = Math.round(paper[1] * (1 - v) + warm[1] * v);
+        img.data[idx + 2] = Math.round(paper[2] * (1 - v) + warm[2] * v);
+        img.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function createFeatureStackScene(container, details, onPick) {
+    if (!container || typeof THREE === 'undefined') return null;
+    const w = container.clientWidth, h = container.clientHeight;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf9f9f7);
+    const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 100);
+    camera.position.set(7, 5, 9);
+    camera.lookAt(0, 0, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(w, h);
+    container.appendChild(renderer.domElement);
+    scene.add(new THREE.AmbientLight(0xffffff, 1));
+
+    const inverted = DIGIT_3.map(row => row.map(v => 255 - v));
+    const meshes = [];
+    const meshData = [];
+    const planeSize = 3.5;
+    const spacing = 0.45;
+    const startZ = -(spacing * (details.length - 1)) / 2;
+
+    details.forEach((d, idx) => {
+      const fm = relu(convolve2D(inverted, d.kernel));
+      const tex = featureMapToTexture(fm);
+      const geo = new THREE.PlaneGeometry(planeSize, planeSize);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.z = startZ + idx * spacing;
+      mesh.userData.idx = idx;
+      scene.add(mesh);
+      meshes.push(mesh);
+      meshData.push(d);
+
+      // 邊框
+      const edges = new THREE.EdgesGeometry(geo);
+      const line = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({ color: 0xb8a89e, linewidth: 1, transparent: true, opacity: 0.6 })
+      );
+      mesh.add(line);
+    });
+
+    let controls = null;
+    if (typeof THREE.OrbitControls !== 'undefined') {
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.minDistance = 5;
+      controls.maxDistance = 18;
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.6;
+      controls.enablePan = false;
+    }
+
+    // Raycaster for click
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let focusedIdx = -1;
+
+    function onClick(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(meshes);
+      if (hits.length > 0) {
+        const picked = hits[0].object;
+        const idx = picked.userData.idx;
+        focusedIdx = idx;
+        // 高亮：把其他 mesh 透明度降低
+        meshes.forEach((m, i) => {
+          m.material.opacity = (i === idx) ? 1.0 : 0.3;
+        });
+        // 禁用自轉
+        if (controls) controls.autoRotate = false;
+        if (onPick) onPick(meshData[idx]);
+      } else {
+        // 空白處：重置
+        meshes.forEach(m => m.material.opacity = 0.92);
+        if (controls) controls.autoRotate = true;
+        focusedIdx = -1;
+        if (onPick) onPick(null);
+      }
+    }
+    renderer.domElement.addEventListener('click', onClick);
+
+    let running = true;
+    function tick() {
+      if (!running) return;
+      if (controls) controls.update();
+      renderer.render(scene, camera);
+      requestAnimationFrame(tick);
+    }
+    tick();
+
+    function onResize() {
+      const ww = container.clientWidth, hh = container.clientHeight;
+      if (ww === 0 || hh === 0) return;
+      camera.aspect = ww / hh;
+      camera.updateProjectionMatrix();
+      renderer.setSize(ww, hh);
+    }
+    window.addEventListener('resize', onResize);
+
+    return {
+      dispose() {
+        running = false;
+        renderer.domElement.removeEventListener('click', onClick);
+        window.removeEventListener('resize', onResize);
+        renderer.dispose();
+        if (controls) controls.dispose();
+        while (container.firstChild) container.removeChild(container.firstChild);
+      }
+    };
+  }
+
+  // ============================================================
+  // 4. Three.js — FC Network（動態版）
+  // ============================================================
+
+  function createFCNetworkScene(container, getProbs, getWinner) {
+    if (!container || typeof THREE === 'undefined') return null;
+    const w = container.clientWidth, h = container.clientHeight;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf9f9f7);
+
+    const aspect = w / h;
+    const frustum = 4;
+    const camera = new THREE.OrthographicCamera(
+      -frustum * aspect, frustum * aspect, frustum, -frustum, 0.1, 100
+    );
+    camera.position.set(0, 0, 8);
+    camera.lookAt(0, 0, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(w, h);
+    container.appendChild(renderer.domElement);
+    scene.add(new THREE.AmbientLight(0xffffff, 1));
+
+    // 三層：4 features → 16 hidden → 10 output
+    const layers = [
+      { count: 4,  x: -4.5, color: 0xb8a89e, label: 'features' },
+      { count: 16, x:  0,   color: 0x8c7b75, label: 'hidden' },
+      { count: 10, x:  4.5, color: 0xa0674b, label: 'output' }
+    ];
+    const layerPositions = layers.map(layer => {
+      const positions = [];
+      const totalH = Math.min(6.5, layer.count * 0.45);
+      const gap = totalH / (layer.count - 1 || 1);
+      for (let i = 0; i < layer.count; i++) {
+        const y = totalH / 2 - i * gap;
+        positions.push({ x: layer.x, y });
+      }
+      return positions;
+    });
+
+    // 節點
+    const outputNodes = [];
+    const outputRings = [];
+    layers.forEach((layer, li) => {
+      const positions = layerPositions[li];
+      positions.forEach((p, ni) => {
+        const isOutput = (li === 2);
+        const baseSize = isOutput ? 0.2 : 0.15;
+        const geo = new THREE.CircleGeometry(baseSize, 24);
+        const mat = new THREE.MeshBasicMaterial({ color: layer.color });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(p.x, p.y, 0.02);
+        scene.add(mesh);
+        if (isOutput) {
+          outputNodes.push({ mesh, baseSize, idx: ni, pos: p });
+          // 每個 output 節點下方標個數字（用 Sprite 替代麻煩的 TextGeometry）
+          const canvas = document.createElement('canvas');
+          canvas.width = 64; canvas.height = 64;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#8c7b75';
+          ctx.font = 'bold 40px "DM Serif Display", serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(ni), 32, 36);
+          const tex = new THREE.CanvasTexture(canvas);
+          const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+          const sprite = new THREE.Sprite(spriteMat);
+          sprite.position.set(p.x + 0.6, p.y, 0.03);
+          sprite.scale.set(0.5, 0.5, 1);
+          scene.add(sprite);
+        }
+      });
+    });
+
+    // 連線
+    const lineSegments = [];
+    for (let li = 0; li < layers.length - 1; li++) {
+      const fromPs = layerPositions[li];
+      const toPs = layerPositions[li + 1];
+      fromPs.forEach(fp => {
+        toPs.forEach((tp, ti) => {
+          const geo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(fp.x, fp.y, 0),
+            new THREE.Vector3(tp.x, tp.y, 0)
+          ]);
+          const mat = new THREE.LineBasicMaterial({
+            color: 0xb8a89e,
+            transparent: true,
+            opacity: 0.15
+          });
+          const line = new THREE.Line(geo, mat);
+          scene.add(line);
+          lineSegments.push({ line, toLayerIdx: li + 1, toNodeIdx: ti });
+        });
+      });
+    }
+
+    function refresh() {
+      const probs = getProbs();
+      const winner = getWinner();
+      // 調整 output 節點大小與顏色
+      outputNodes.forEach((node, i) => {
+        const p = probs[i];
+        const isWinner = (i === winner);
+        const scale = 0.5 + p * 4.5;
+        node.mesh.scale.set(scale, scale, 1);
+        node.mesh.material.color.setHex(isWinner ? 0xa0674b : 0xb8a89e);
+      });
+      // 調整連線：通往 winner 的加強
+      lineSegments.forEach(seg => {
+        const isToWinner = (seg.toLayerIdx === 2 && seg.toNodeIdx === winner);
+        seg.line.material.color.setHex(isToWinner ? 0xa0674b : 0xb8a89e);
+        seg.line.material.opacity = isToWinner ? 0.55 : 0.12;
+      });
+    }
+    refresh();
+
+    let running = true;
+    function tick() {
+      if (!running) return;
+      renderer.render(scene, camera);
+      requestAnimationFrame(tick);
+    }
+    tick();
+
+    function onResize() {
+      const ww = container.clientWidth, hh = container.clientHeight;
+      if (ww === 0 || hh === 0) return;
+      const a = ww / hh;
+      camera.left = -frustum * a;
+      camera.right = frustum * a;
+      camera.updateProjectionMatrix();
+      renderer.setSize(ww, hh);
+    }
+    window.addEventListener('resize', onResize);
+
+    return {
+      refresh,
+      dispose() {
+        running = false;
+        window.removeEventListener('resize', onResize);
+        renderer.dispose();
+        while (container.firstChild) container.removeChild(container.firstChild);
+      }
+    };
+  }
+
+  // ============================================================
+  // 5. Hero 粒子網路（滿版）
+  // ============================================================
+
+  function startHeroCanvas(canvas) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let W = 1, H = 1, raf;
+    // DPR 降至 1 即可，粒子不需要 retina 銳度
+    const dpr = 1;
+    const dots = [];
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      W = canvas.width = rect.width * dpr;
+      H = canvas.height = rect.height * dpr;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+    const N = 42;  // 從 100 降到 42，連線 pair 從 4950 → 861
+    for (let i = 0; i < N; i++) {
+      dots.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        vx: (Math.random() - 0.5) * 0.35,
+        vy: (Math.random() - 0.5) * 0.35,
+        r: 1 + Math.random() * 2.2
+      });
+    }
+    const linkDist = 170;
+    const linkDistSq = linkDist * linkDist;
+    let onScreen = true;
+    // 只有 hero 在視野內時才跑動畫
+    const heroSection = document.getElementById('hero');
+    if (heroSection && 'IntersectionObserver' in window) {
+      const io = new IntersectionObserver(entries => {
+        entries.forEach(e => { onScreen = e.isIntersecting; });
+      }, { threshold: 0.01 });
+      io.observe(heroSection);
+    }
+    function loop() {
+      if (!onScreen) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(160,103,75,0.38)';
+      for (const d of dots) {
+        d.x += d.vx;
+        d.y += d.vy;
+        if (d.x < 0 || d.x > W) d.vx *= -1;
+        if (d.y < 0 || d.y > H) d.vy *= -1;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.lineWidth = 1;
+      for (let i = 0; i < dots.length; i++) {
+        const di = dots[i];
+        for (let j = i + 1; j < dots.length; j++) {
+          const dj = dots[j];
+          const dx = di.x - dj.x;
+          const dy = di.y - dj.y;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < linkDistSq) {
+            const alpha = 0.2 * (1 - Math.sqrt(distSq) / linkDist);
+            ctx.strokeStyle = `rgba(140,123,117,${alpha})`;
+            ctx.beginPath();
+            ctx.moveTo(di.x, di.y);
+            ctx.lineTo(dj.x, dj.y);
+            ctx.stroke();
+          }
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    }
+    loop();
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', resize);
+    };
+  }
+
+  // ============================================================
+  // 6. Depth 視覺化 — 每層畫不同風格
+  // ============================================================
+
+  function drawDepthCanvas(canvas, level) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.fillStyle = '#f4f1ec';
+    ctx.fillRect(0, 0, W, H);
+
+    const cells = 8; // 畫一個 8×8 的「神經元陣列」每格顯示該神經元愛的圖案
+    const cellSize = W / cells;
+    const pad = 6;
+
+    for (let r = 0; r < cells; r++) {
+      for (let c = 0; c < cells; c++) {
+        const cx = c * cellSize + cellSize / 2;
+        const cy = r * cellSize + cellSize / 2;
+        const inner = cellSize - pad * 2;
+        // 背景小卡
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(c * cellSize + pad, r * cellSize + pad, inner, inner);
+        ctx.strokeStyle = '#e0dcd8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(c * cellSize + pad, r * cellSize + pad, inner, inner);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.strokeStyle = '#a0674b';
+        ctx.fillStyle = '#a0674b';
+
+        const half = inner / 2;
+        const seed = (r * 7 + c * 13 + level * 31) % 100;
+
+        if (level === 0) {
+          // 第 1 層：各種方向的線
+          ctx.lineWidth = 2;
+          const angle = (r * cells + c) / (cells * cells) * Math.PI;
+          ctx.rotate(angle);
+          ctx.beginPath();
+          ctx.moveTo(-half * 0.7, 0);
+          ctx.lineTo(half * 0.7, 0);
+          ctx.stroke();
+        } else if (level === 1) {
+          // 第 2 層：紋理 — 平行線、弧線
+          ctx.lineWidth = 1.3;
+          const kind = (r + c + Math.floor(seed / 25)) % 4;
+          if (kind === 0) {
+            // 平行線
+            const angle = ((r + c) % 4) * Math.PI / 4;
+            ctx.rotate(angle);
+            for (let i = -2; i <= 2; i++) {
+              ctx.beginPath();
+              ctx.moveTo(-half * 0.7, i * 4);
+              ctx.lineTo(half * 0.7, i * 4);
+              ctx.stroke();
+            }
+          } else if (kind === 1) {
+            // 格紋
+            for (let i = -2; i <= 2; i++) {
+              ctx.beginPath();
+              ctx.moveTo(-half * 0.7, i * 4);
+              ctx.lineTo(half * 0.7, i * 4);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(i * 4, -half * 0.7);
+              ctx.lineTo(i * 4, half * 0.7);
+              ctx.stroke();
+            }
+          } else if (kind === 2) {
+            // 弧線
+            ctx.beginPath();
+            ctx.arc(0, 0, half * 0.5, 0, Math.PI);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, half * 0.7, Math.PI * 0.2, Math.PI * 0.8);
+            ctx.stroke();
+          } else {
+            // 小漩渦
+            ctx.beginPath();
+            for (let t = 0; t < Math.PI * 3; t += 0.1) {
+              const rd = half * 0.1 + t * 1.2;
+              const x = rd * Math.cos(t);
+              const y = rd * Math.sin(t);
+              if (t === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          }
+        } else if (level === 2) {
+          // 第 3 層：部件 — 彎、環、角、眼睛
+          ctx.lineWidth = 2;
+          const kind = (r * 3 + c * 5 + Math.floor(seed / 20)) % 5;
+          if (kind === 0) {
+            // 上彎
+            ctx.beginPath();
+            ctx.arc(0, half * 0.2, half * 0.65, Math.PI, 0);
+            ctx.stroke();
+          } else if (kind === 1) {
+            // 下彎
+            ctx.beginPath();
+            ctx.arc(0, -half * 0.2, half * 0.65, 0, Math.PI);
+            ctx.stroke();
+          } else if (kind === 2) {
+            // 小圓
+            ctx.beginPath();
+            ctx.arc(0, 0, half * 0.6, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (kind === 3) {
+            // 轉角
+            ctx.beginPath();
+            ctx.moveTo(-half * 0.6, -half * 0.6);
+            ctx.lineTo(half * 0.4, -half * 0.6);
+            ctx.lineTo(half * 0.4, half * 0.6);
+            ctx.stroke();
+          } else {
+            // 眼睛（兩個點）
+            ctx.beginPath();
+            ctx.arc(-half * 0.35, -half * 0.1, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(half * 0.35, -half * 0.1, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(0, half * 0.15, half * 0.5, 0.2, Math.PI - 0.2);
+            ctx.stroke();
+          }
+        } else if (level === 3) {
+          // 第 4 層：完整數字與物體
+          const digits = ['3', '8', '0', '1', '5', '6', '9', '2', '4', '7'];
+          const faces = ['◉', '☻', '♠', '♥'];
+          const kind = (r + c) % 2;
+          if (kind === 0) {
+            const d = digits[(r * cells + c) % digits.length];
+            ctx.font = `bold ${half * 1.4}px "DM Serif Display", serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(d, 0, 0);
+          } else {
+            // 小貓小狗符號：用線條畫簡易臉
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            // 臉
+            ctx.arc(0, half * 0.05, half * 0.55, 0, Math.PI * 2);
+            ctx.stroke();
+            // 耳朵（三角形）
+            ctx.beginPath();
+            ctx.moveTo(-half * 0.5, -half * 0.4);
+            ctx.lineTo(-half * 0.25, -half * 0.75);
+            ctx.lineTo(-half * 0.1, -half * 0.4);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(half * 0.5, -half * 0.4);
+            ctx.lineTo(half * 0.25, -half * 0.75);
+            ctx.lineTo(half * 0.1, -half * 0.4);
+            ctx.stroke();
+            // 眼睛
+            ctx.fillRect(-half * 0.25, -half * 0.1, 2, 2);
+            ctx.fillRect(half * 0.15, -half * 0.1, 2, 2);
+          }
+        }
+
+        ctx.restore();
+      }
+    }
+
+    // 覆蓋一層淡淡的「神經元活化」效果 — 隨機挑幾個亮起
+    const active = [];
+    const seedN = level * 17 + 3;
+    for (let i = 0; i < 10; i++) {
+      const idx = (seedN * (i + 1) * 7) % (cells * cells);
+      active.push(idx);
+    }
+    active.forEach(idx => {
+      const r = Math.floor(idx / cells);
+      const c = idx % cells;
+      ctx.fillStyle = 'rgba(160,103,75,0.15)';
+      ctx.fillRect(c * cellSize + pad, r * cellSize + pad, cellSize - pad * 2, cellSize - pad * 2);
+    });
+  }
+
+  // ============================================================
+  // 7. Vue App
+  // ============================================================
+
+  const { createApp, ref, computed, reactive, onMounted, watch, nextTick } = Vue;
+
+  createApp({
+    setup() {
+      const digitMatrix = DIGIT_3;
+      const pixelsFlat = digitMatrix.reduce((a, r) => a.concat(r), []);
+
+      // --- Ch2 ---
+      const hoverIdx = ref(null);
+
+      // --- Ch3: Kernel (with Custom) ---
+      const selectedKernel = ref('edge');
+      const isCustomKernel = ref(false);
+      const customKernelValues = reactive([0, -1, 0, -1, 5, -1, 0, -1, 0]);
+
+      const currentKernelMatrix = computed(() => {
+        if (isCustomKernel.value) {
+          return [
+            [customKernelValues[0], customKernelValues[1], customKernelValues[2]],
+            [customKernelValues[3], customKernelValues[4], customKernelValues[5]],
+            [customKernelValues[6], customKernelValues[7], customKernelValues[8]]
+          ];
+        }
+        return KERNELS[selectedKernel.value].matrix;
+      });
+      const currentKernelFlat = computed(() => {
+        const m = currentKernelMatrix.value;
+        return m[0].concat(m[1]).concat(m[2]);
+      });
+      const currentKernelMeta = computed(() => KERNELS[selectedKernel.value]);
+
+      function kernelCellClass(val) {
+        if (val > 0.01) return 'kernel-cell-pos';
+        if (val < -0.01) return 'kernel-cell-neg';
+        return 'kernel-cell-zero';
+      }
+      function formatKernelVal(v) {
+        if (v === 0) return '0';
+        if (Number.isInteger(v)) return String(v);
+        return Number(v).toFixed(2);
+      }
+      function selectKernel(key) {
+        isCustomKernel.value = false;
+        selectedKernel.value = key;
+        resetConvolutionInternal();
+      }
+      function toggleCustomKernel() {
+        isCustomKernel.value = !isCustomKernel.value;
+        resetConvolutionInternal();
+      }
+
+      // 自訂 kernel 變動時也要重置卷積
+      watch(customKernelValues, () => {
+        if (isCustomKernel.value) resetConvolutionInternal();
+      }, { deep: true });
+
+      // --- Ch4: Convolution ---
+      const OUT_SIZE = 26;
+      const convTotalSteps = OUT_SIZE * OUT_SIZE;
+      const convInverted = digitMatrix.map(row => row.map(v => 255 - v));
+      const convFeature = reactive(
+        Array.from({ length: OUT_SIZE }, () => new Array(OUT_SIZE).fill(null))
+      );
+      const convCursor = ref(0);
+      const convIsPlaying = ref(false);
+      const convSpeed = ref(1);
+      const convLastFilledIdx = ref(-1);
+      let convTimer = null;
+
+      const convFeatureFlat = computed(() => {
+        const out = [];
+        for (let r = 0; r < OUT_SIZE; r++) {
+          for (let c = 0; c < OUT_SIZE; c++) {
+            out.push(convFeature[r][c]);
+          }
+        }
+        return out;
+      });
+
+      const convWindowStyle = computed(() => {
+        // 對應目前要算的那一格（cursor 指向「下一個」要算的位置）
+        const idx = Math.min(convCursor.value, convTotalSteps - 1);
+        const r = Math.floor(idx / OUT_SIZE);
+        const c = idx % OUT_SIZE;
+        const cellPct = 100 / 28;
+        return {
+          width: `${cellPct * 3}%`,
+          height: `${cellPct * 3}%`,
+          left: `${cellPct * c}%`,
+          top: `${cellPct * r}%`
+        };
+      });
+
+      // 計算面板：展示「當前所在位置」3×3 × kernel = sum
+      const convDetail = computed(() => {
+        const idx = Math.min(convCursor.value, convTotalSteps - 1);
+        const r = Math.floor(idx / OUT_SIZE);
+        const c = idx % OUT_SIZE;
+        const kernel = currentKernelMatrix.value;
+        const pixels = [];
+        const products = [];
+        for (let i = 0; i < 3; i++) {
+          for (let j = 0; j < 3; j++) {
+            const p = convInverted[r + i][c + j];
+            const k = kernel[i][j];
+            pixels.push(p);
+            products.push(p * k);
+          }
+        }
+        const sum = products.reduce((a, b) => a + b, 0);
+        return {
+          pixels,
+          kernelFlat: kernel[0].concat(kernel[1]).concat(kernel[2]),
+          sum,
+          r, c,
+          stepNo: idx + 1
+        };
+      });
+
+      function doStep() {
+        if (convCursor.value >= convTotalSteps) return;
+        const r = Math.floor(convCursor.value / OUT_SIZE);
+        const c = convCursor.value % OUT_SIZE;
+        const kernel = currentKernelMatrix.value;
+        const val = convolveAt(convInverted, kernel, r, c);
+        convFeature[r][c] = val;
+        convLastFilledIdx.value = convCursor.value;
+        convCursor.value++;
+      }
+
+      function stepConvolutionBtn() {
+        if (convIsPlaying.value) return;
+        doStep();
+      }
+
+      function playLoop() {
+        if (!convIsPlaying.value) return;
+        if (convCursor.value >= convTotalSteps) {
+          convIsPlaying.value = false;
+          return;
+        }
+        const steps = convSpeed.value >= 2 ? 4 : (convSpeed.value >= 1 ? 2 : 1);
+        for (let i = 0; i < steps; i++) {
+          if (convCursor.value < convTotalSteps) doStep();
+        }
+        const delay = 60 / convSpeed.value;
+        convTimer = setTimeout(() => requestAnimationFrame(playLoop), delay);
+      }
+
+      function toggleConvPlay() {
+        convIsPlaying.value = !convIsPlaying.value;
+        if (convIsPlaying.value) {
+          if (convCursor.value >= convTotalSteps) resetConvolutionInternal();
+          playLoop();
+        } else if (convTimer) {
+          clearTimeout(convTimer);
+        }
+      }
+
+      function resetConvolutionInternal() {
+        convIsPlaying.value = false;
+        if (convTimer) clearTimeout(convTimer);
+        for (let r = 0; r < OUT_SIZE; r++) {
+          for (let c = 0; c < OUT_SIZE; c++) {
+            convFeature[r][c] = null;
+          }
+        }
+        convCursor.value = 0;
+        convLastFilledIdx.value = -1;
+      }
+
+      function resetConvolution() {
+        resetConvolutionInternal();
+      }
+
+      // 時間軸拖動：跳到第 N 步（填好 0..N-1）
+      function seekConvolution(target) {
+        if (convIsPlaying.value) {
+          convIsPlaying.value = false;
+          if (convTimer) clearTimeout(convTimer);
+        }
+        target = Math.max(0, Math.min(convTotalSteps, target));
+        if (target < convCursor.value) {
+          // 回退：把 target..cursor-1 清空
+          for (let i = target; i < convCursor.value; i++) {
+            const r = Math.floor(i / OUT_SIZE);
+            const c = i % OUT_SIZE;
+            convFeature[r][c] = null;
+          }
+          convCursor.value = target;
+          convLastFilledIdx.value = target - 1;
+        } else {
+          // 前進：從 cursor 算到 target
+          while (convCursor.value < target) doStep();
+        }
+      }
+
+      // 點輸入圖某格 → 跳到該位置的卷積步驟
+      function onInputClick(event) {
+        const grid = event.currentTarget;
+        const rect = grid.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const col = Math.floor((x / rect.width) * 28);
+        const row = Math.floor((y / rect.height) * 28);
+        // clamp 到 feature map 範圍（0..25）
+        const targetR = Math.min(Math.max(0, row), OUT_SIZE - 1);
+        const targetC = Math.min(Math.max(0, col), OUT_SIZE - 1);
+        const target = targetR * OUT_SIZE + targetC + 1; // +1 讓該格被算入
+        seekConvolution(target);
+      }
+
+      // --- Ch6: ReLU + Pooling ---
+      const reluDemoFm = convolve2D(convInverted, KERNELS.edge.matrix);
+      const reluBeforeFlat = computed(() => reluDemoFm.reduce((a, r) => a.concat(r), []));
+      const reluAfterFm = relu(reluDemoFm);
+      const reluAfterFlat = computed(() => reluAfterFm.reduce((a, r) => a.concat(r), []));
+
+      const poolSize = ref(2);
+      const poolingStride = ref(2);
+      const poolType = ref('max');
+      const pooled = computed(() => poolGeneric(reluAfterFm, poolSize.value, poolingStride.value, poolType.value));
+      const pooledSize = computed(() => pooled.value.length);
+      const pooledFlat = computed(() => pooled.value.reduce((a, r) => a.concat(r), []));
+
+      // --- Ch7: Depth Explorer ---
+      const depthLevel = ref(0);
+      const currentDepth = computed(() => DEPTH_LEVELS[depthLevel.value]);
+      function setDepth(lv) {
+        depthLevel.value = lv;
+        nextTick(() => {
+          const c = document.getElementById('depth-canvas');
+          if (c) drawDepthCanvas(c, lv);
+        });
+      }
+
+      // --- Ch8: Feature Voting ---
+      const featureStrengths = reactive(DEFAULT_FEATURE_STRENGTHS.slice());
+
+      const computedProbabilities = computed(() => {
+        const scores = CLASS_BIAS.slice();
+        FEATURES.forEach((f, fi) => {
+          const s = featureStrengths[fi];
+          f.weights.forEach((w, di) => {
+            scores[di] += w * s;
+          });
+        });
+        return softmax(scores, 2.2);
+      });
+      const computedWinner = computed(() => {
+        const probs = computedProbabilities.value;
+        let maxI = 0, maxV = probs[0];
+        for (let i = 1; i < probs.length; i++) if (probs[i] > maxV) { maxV = probs[i]; maxI = i; }
+        return maxI;
+      });
+
+      function resetFeatures() {
+        DEFAULT_FEATURE_STRENGTHS.forEach((v, i) => { featureStrengths[i] = v; });
+      }
+      function presetFeatures(key) {
+        const p = PRESETS[key];
+        if (!p) return;
+        p.forEach((v, i) => { featureStrengths[i] = v; });
+      }
+
+      // --- Nav ---
+      const activeChapter = ref(0);
+      const chapters = CHAPTERS;
+      function jumpTo(id) {
+        const el = document.getElementById(id);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }
+
+      // --- 色彩 ---
+      function pixelColor(v) { return `rgb(${v},${v},${v})`; }
+      function activationColor(v) {
+        if (v === null) return 'var(--bg-paper)';
+        const norm = Math.max(-1, Math.min(1, v / 800));
+        if (norm >= 0) {
+          return `rgba(90, 122, 90, ${norm * 0.72})`;
+        } else {
+          return `rgba(192, 57, 43, ${-norm * 0.6})`;
+        }
+      }
+
+      // --- Mount ---
+      let stackScene = null, fcScene = null, heroCleanup = null;
+
+      onMounted(async () => {
+        await nextTick();
+
+        // Hero canvas
+        const heroEl = document.getElementById('hero-canvas');
+        if (heroEl) heroCleanup = startHeroCanvas(heroEl);
+
+        // Depth canvas 初始
+        nextTick(() => {
+          const dc = document.getElementById('depth-canvas');
+          if (dc) drawDepthCanvas(dc, depthLevel.value);
+        });
+
+        // Three.js 延遲建立
+        setTimeout(() => {
+          const stackEl = document.getElementById('stack-canvas');
+          if (stackEl && stackEl.clientWidth > 300) {
+            stackScene = createFeatureStackScene(stackEl, KERNEL_DETAILS, updateStackOverlay);
+          }
+          const fcEl = document.getElementById('fc-canvas');
+          if (fcEl && fcEl.clientWidth > 300) {
+            fcScene = createFCNetworkScene(
+              fcEl,
+              () => computedProbabilities.value,
+              () => computedWinner.value
+            );
+          }
+        }, 200);
+
+        // 當 voting 改變，更新 FC 場景
+        watch([computedProbabilities, computedWinner], () => {
+          if (fcScene && fcScene.refresh) fcScene.refresh();
+        });
+
+        // GSAP
+        if (typeof gsap !== 'undefined' && typeof ScrollTrigger !== 'undefined') {
+          gsap.registerPlugin(ScrollTrigger);
+          setupScrollAnimations();
+        }
+
+        // Progress nav
+        buildProgressNav();
+      });
+
+      function updateStackOverlay(data) {
+        const overlay = document.getElementById('stack-overlay');
+        const title = document.getElementById('stack-overlay-title');
+        const desc = document.getElementById('stack-overlay-desc');
+        const kBox = document.getElementById('stack-overlay-kernel');
+        if (!overlay || !title || !desc || !kBox) return;
+        if (data) {
+          title.textContent = data.name;
+          desc.textContent = data.desc;
+          kBox.innerHTML = '';
+          data.kernel.forEach(row => row.forEach(v => {
+            const el = document.createElement('div');
+            el.textContent = Number.isInteger(v) ? v : v.toFixed(2);
+            if (v > 0.01) { el.style.background = 'rgba(90,122,90,0.15)'; el.style.color = '#5a7a5a'; }
+            else if (v < -0.01) { el.style.background = 'rgba(192,57,43,0.12)'; el.style.color = '#c0392b'; }
+            else { el.style.color = '#9ca3af'; }
+            kBox.appendChild(el);
+          }));
+          overlay.classList.add('visible');
+        } else {
+          overlay.classList.remove('visible');
+        }
+      }
+
+      function setupScrollAnimations() {
+        gsap.utils.toArray('.reveal').forEach(el => {
+          gsap.fromTo(el,
+            { opacity: 0, y: 30 },
+            {
+              opacity: 1, y: 0,
+              duration: 0.9,
+              ease: 'power3.out',
+              scrollTrigger: {
+                trigger: el,
+                start: 'top 85%',
+                toggleActions: 'play none none reverse'
+              }
+            }
+          );
+        });
+
+        CHAPTERS.forEach((ch, idx) => {
+          const el = document.getElementById(ch.id);
+          if (!el) return;
+          ScrollTrigger.create({
+            trigger: el,
+            start: 'top 50%',
+            end: 'bottom 50%',
+            onEnter: () => { activeChapter.value = idx; updateNav(idx); },
+            onEnterBack: () => { activeChapter.value = idx; updateNav(idx); }
+          });
+        });
+
+        setTimeout(() => ScrollTrigger.refresh(), 500);
+      }
+
+      function buildProgressNav() {
+        const navEl = document.getElementById('progress-nav');
+        if (!navEl) return;
+        navEl.innerHTML = '';
+        CHAPTERS.forEach((ch, i) => {
+          const dot = document.createElement('div');
+          dot.className = 'progress-dot';
+          dot.setAttribute('data-label', ch.label);
+          dot.setAttribute('data-idx', i);
+          dot.addEventListener('click', () => jumpTo(ch.id));
+          navEl.appendChild(dot);
+        });
+        updateNav(0);
+      }
+
+      function updateNav(idx) {
+        const dots = document.querySelectorAll('.progress-dot');
+        dots.forEach(d => d.classList.remove('active'));
+        const target = dots[idx];
+        if (target) target.classList.add('active');
+      }
+
+      return {
+        // Ch2
+        pixelsFlat, hoverIdx, pixelColor,
+        // Ch3
+        KERNELS, selectedKernel, currentKernelFlat, currentKernelMeta,
+        isCustomKernel, customKernelValues, selectKernel, toggleCustomKernel,
+        kernelCellClass, formatKernelVal,
+        // Ch4
+        convFeatureFlat, convLastFilledIdx, convWindowStyle,
+        convIsPlaying, convSpeed, convCursor, convTotalSteps, convDetail,
+        stepConvolutionBtn, toggleConvPlay, resetConvolution,
+        seekConvolution, onInputClick, activationColor,
+        // Ch6
+        reluBeforeFlat, reluAfterFlat, pooledFlat, pooledSize,
+        poolSize, poolingStride, poolType,
+        // Ch7
+        DEPTH_LEVELS, depthLevel, currentDepth, setDepth,
+        // Ch8
+        FEATURES, featureStrengths, computedProbabilities, computedWinner,
+        resetFeatures, presetFeatures,
+        // Nav
+        chapters, activeChapter, jumpTo
+      };
+    }
+  }).mount('#app');
+
+})();
+</script>
+
+</body>
+</html>
